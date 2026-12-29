@@ -129,9 +129,9 @@ static void moveToFrontInOrder(lv_obj_t *const *objs, int n) {
         if (objs[i]) lv_obj_move_foreground(objs[i]);
 }
 
-#if defined(BOARD_PANEL_1024X600)
-// Where the 600x600 instrument block sits, per orientation. Landscape puts the
-// three blocks side by side (rail | instrument | sidebar), portrait stacks them
+#if defined(BOARD_PANEL_RAIL_SIDEBAR)
+// Where the instrument block sits, per orientation. Landscape puts the three
+// blocks side by side (rail | instrument | sidebar), portrait stacks them
 // (rail on top, instrument, sidebar at the bottom) - the sizes are identical,
 // only the axis changes, which is why no screen needs to know about this.
 static inline lv_coord_t contentX() { return uiPortrait() ? 0 : UI7_CONTENT_X; }
@@ -403,7 +403,7 @@ void DisplayManager::reloadThemeLive() {
         _screens[i]->create(_content);              // rebuilds with new theme; reuses _cbuf
         if (_screens[i]->container && i != _cur)
             lv_obj_add_flag(_screens[i]->container, LV_OBJ_FLAG_HIDDEN);
-#if defined(BOARD_PANEL_1024X600)
+#if defined(BOARD_PANEL_RAIL_SIDEBAR)
         // The treatment activate() gives every container (see stripChrome()).
         // Missing here, a live reload - the automatic day/night switch is one -
         // left each rebuilt container with the theme's radius and border_post
@@ -1111,12 +1111,12 @@ void DisplayManager::requestReboot(const char *msg) {
         return;
     }
     lv_obj_t *p = lv_obj_create(lv_layer_top());
-#if defined(BOARD_PANEL_1024X600)
+#if defined(BOARD_PANEL_RAIL_SIDEBAR)
     // Cover the whole LOGICAL screen (portrait swaps w/h). This backdrop is a
     // child of lv_layer_top(), and applying the rotation resizes that layer to
     // the logical resolution - sizing it from the PHYSICAL panel would leave
-    // the lower 424 px live underneath a supposedly modal message and push the
-    // centred label off the right edge. Landscape is unaffected: there
+    // the rail/sidebar live underneath a supposedly modal message and push
+    // the centred label off centre. Landscape is unaffected: there
     // uiScreenW()/uiScreenH() are exactly LCD_WIDTH/LCD_HEIGHT.
     lv_obj_set_size(p, uiScreenW(), uiScreenH());
 #else
@@ -1213,7 +1213,7 @@ void DisplayManager::buildPerfOverlay(lv_obj_t *parent) {
     lv_obj_set_style_bg_color(_perfOverlay, (uiTheme.perfBg), 0);
     lv_obj_set_style_bg_opa(_perfOverlay, (lv_opa_t)uiSz.perfBgOpa, 0);
     lv_obj_set_style_pad_all(_perfOverlay, uiSz.perfPad, 0);
-#if defined(BOARD_PANEL_1024X600)
+#if defined(BOARD_PANEL_RAIL_SIDEBAR)
     // Top-right corner of the INSTRUMENT area, never of the screen: the screen
     // corner belongs to the rail or the data sidebar, and every WebUI save
     // rebuilds the sidebar cells - the fresh objects then covered this overlay,
@@ -1321,7 +1321,7 @@ void DisplayManager::activate() {
     // overlay, but a white flash on the way in or out would be, so it matches
     // the UI background.
     lv_disp_set_bg_color(lv_disp_get_default(), CLR_BG);
-#if defined(BOARD_PANEL_1024X600)
+#if defined(BOARD_PANEL_RAIL_SIDEBAR)
     stripChrome(root);   // see the note at stripChrome()
 #endif
     Serial.println("[ACT] 3: root created"); Serial.flush();
@@ -1329,10 +1329,10 @@ void DisplayManager::activate() {
     // Content area (above nav bar)
     lv_obj_t *content = lv_obj_create(root);
     lv_obj_set_size(content, SCREEN_W, SCREEN_H - NAV_BAR_H);
-#if defined(BOARD_PANEL_1024X600)
+#if defined(BOARD_PANEL_RAIL_SIDEBAR)
     stripChrome(content);   // see the note at stripChrome()
 #endif
-#if defined(BOARD_PANEL_1024X600)
+#if defined(BOARD_PANEL_RAIL_SIDEBAR)
 #if UI7_CONTENT_ZOOM != 256
     // Stage 2 (DEAD since the stage-3 port - UI7_CONTENT_ZOOM is 256 on both
     // 1024x600 boards, and SCREEN_W/H are already 600, so line 718 makes this
@@ -1390,7 +1390,7 @@ void DisplayManager::activate() {
         _screens[i]->create(content);
         if (_screens[i]->container)
             lv_obj_add_flag(_screens[i]->container, LV_OBJ_FLAG_HIDDEN);
-#if defined(BOARD_PANEL_1024X600)
+#if defined(BOARD_PANEL_RAIL_SIDEBAR)
         // Centrally, not inside each screen's create(): the screen files are
         // shared with the released 4-inch board and must not change there.
         stripChrome(_screens[i]->container);
@@ -1404,8 +1404,8 @@ void DisplayManager::activate() {
     }
     Serial.println("[ACT] 6: screens created"); Serial.flush();
 
-#if defined(BOARD_PANEL_1024X600)
-    // 7B: navigation lives in the left rail (SideBar) - no floating overlay
+#if defined(BOARD_PANEL_RAIL_SIDEBAR)
+    // Navigation lives in the left rail (SideBar) - no floating overlay
     // arrows, no fade timer, no top gear. Everything downstream is null-safe
     // for the untouched _btnPrev/_btnNext/_btnSettings pointers.
     sideBar.build(root);
@@ -1418,7 +1418,7 @@ void DisplayManager::activate() {
 
     // Demo mode warning banner – last child so it renders on top.
     _demoBanner = lv_obj_create(root);
-#if defined(BOARD_PANEL_1024X600)
+#if defined(BOARD_PANEL_RAIL_SIDEBAR)
     // Banner spans the instrument column only (not rail/sidebar).
     lv_obj_set_size(_demoBanner, UI7_CENTER_W, uiSz.demoBannerH);
     lv_obj_set_pos(_demoBanner, contentX(), contentY());
@@ -1450,7 +1450,7 @@ void DisplayManager::activate() {
     // and height, so it covers exactly what the demo banner covers, and below
     // the anchor alarm (created next, and kept above it in showScreen()).
     _busBanner = lv_obj_create(root);
-#if defined(BOARD_PANEL_1024X600)
+#if defined(BOARD_PANEL_RAIL_SIDEBAR)
     const lv_coord_t busW = UI7_CENTER_W;
     lv_obj_set_pos(_busBanner, contentX(), contentY());
 #else
@@ -1478,7 +1478,7 @@ void DisplayManager::activate() {
     // all content (created last + moved to foreground when active). Fires on ANY
     // screen so the watch is effective even when another instrument is shown.
     _alarmBanner = lv_obj_create(root);
-#if defined(BOARD_PANEL_1024X600)
+#if defined(BOARD_PANEL_RAIL_SIDEBAR)
     lv_obj_set_size(_alarmBanner, UI7_CENTER_W, 30);
     lv_obj_set_pos(_alarmBanner, contentX(), contentY());
 #else

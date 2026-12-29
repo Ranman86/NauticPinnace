@@ -88,7 +88,7 @@ static constexpr size_t LEN_CTRL_HDR    = 5;
 
 // ---- code tables (4.x) ---------------------------------------------------------
 enum BoardId : uint8_t {          // 4.1 - only ever added, never renumbered
-    BOARD_ANY = 0, BOARD_4INCH = 1, BOARD_7B = 2, BOARD_5B = 3,
+    BOARD_ANY = 0, BOARD_4INCH = 1, BOARD_7B = 2, BOARD_5B = 3, BOARD_43 = 4,
 };
 enum Target : uint8_t {           // 4.2
     TARGET_FIRMWARE = 1, TARGET_WEBUI = 2,

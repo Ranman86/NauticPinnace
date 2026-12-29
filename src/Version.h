@@ -41,8 +41,9 @@
 // The simulator is the one build without a board flag (or with the 7B flag,
 // for the 1024x600 layout); it carries no descriptor.
 #if !defined(SIMULATOR) && \
-    (defined(BOARD_WAVESHARE_4) + defined(BOARD_WAVESHARE_7B) + defined(BOARD_WAVESHARE_5B)) != 1
-#error "exactly one of BOARD_WAVESHARE_4 / _7B / _5B must be defined"
+    (defined(BOARD_WAVESHARE_4) + defined(BOARD_WAVESHARE_7B) + defined(BOARD_WAVESHARE_5B) + \
+     defined(BOARD_WAVESHARE_43)) != 1
+#error "exactly one of BOARD_WAVESHARE_4 / _7B / _5B / _43 must be defined"
 #endif
 
 // NP_BOARD_ID: the board id of the update protocol (docs/N2K-UPDATE.md 4.1).
@@ -54,6 +55,9 @@
 #elif defined(BOARD_WAVESHARE_5B)
 #define FW_BOARD_NAME "waveshare-5b-1024x600"
 #define NP_BOARD_ID   3
+#elif defined(BOARD_WAVESHARE_43)
+#define FW_BOARD_NAME "waveshare-43-800x480"
+#define NP_BOARD_ID   4
 #elif defined(SIMULATOR)
 #define FW_BOARD_NAME "simulator"
 #define NP_BOARD_ID   0

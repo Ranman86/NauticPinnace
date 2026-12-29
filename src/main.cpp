@@ -527,6 +527,19 @@ void setup() {
 #endif
     PsramArena::initLeavingRoom(np_psram_budget[0], np_psram_budget[1],
                                 DISPLAY_FB_ROOM_CAPS, np_psram_budget[2]);
+#elif defined(BOARD_WAVESHARE_43)
+    // Same esp_lcd backend as the 7B/5B (PSRAM XIP, bounce buffers - see
+    // their custom_sdkconfig, inherited via platformio.ini's `extends`), so
+    // the frame buffer's room still has to be held before the arena takes
+    // its share, same mechanism as np_psram_budget above. BUT this board's
+    // screens are the plain 480x480 ones (same content as the 4" board, not
+    // the widescreen 600-grid), so the arena budget is the 4"'s number, not
+    // the 7B/5B's 4.365 MB one. The 800x480 frame buffer (768 KB) is also
+    // much smaller than the widescreen boards' 1024x600 one (1.2 MB), so
+    // this board should have MORE PSRAM headroom than the 7B/5B, not less -
+    // worth confirming with tools/psram_budget.py once this board builds.
+    PsramArena::initLeavingRoom(3350000 + UpdRegions::ARENA_BYTES, DISPLAY_FB_ROOM,
+                                DISPLAY_FB_ROOM_CAPS, 64 * 1024);
 #else
     PsramArena::init(3350000 + UpdRegions::ARENA_BYTES);   // +500 KB: 2nd 480×480 Wind canvas (Schiffslage attitude screen)
     // Deliberately NOT raised for the 4-inch board's canvases: their demand is

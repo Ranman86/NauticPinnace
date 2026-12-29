@@ -28,7 +28,11 @@ void        swipeSuppress();
 // DisplaySetup_7B.cpp and none of the LovyanGFX types below exist for it.
 // Both boards still expose exactly the same functions further down, so nothing
 // else in the firmware has to care which one it is talking to.
-#if !defined(BOARD_PANEL_1024X600)
+//
+// BOARD_PANEL_ESP_LCD (not BOARD_PANEL_1024X600): the 43 board also uses the
+// esp_lcd backend but NOT the widescreen UI, so the backend choice here has
+// to key off the backend-only flag - see BoardConfig.h's note on the two.
+#if !defined(BOARD_PANEL_ESP_LCD)
 #include <LovyanGFX.hpp>
 // ESP32-S3 specific RGB parallel panel and bus headers
 #include <lgfx/v1/platforms/esp32s3/Panel_RGB.hpp>
@@ -140,7 +144,7 @@ public:
 
 extern LGFX gfx;
 
-#endif  // !BOARD_PANEL_1024X600
+#endif  // !BOARD_PANEL_ESP_LCD
 
 // Set backlight brightness 0-255 via the CH32V003 PWM register.
 // (PWM polarity is inverted: 0=full brightness, 255=off)
@@ -155,7 +159,7 @@ uint32_t getTickFps(bool reset = false);
 
 void displayInit();
 
-#if defined(BOARD_PANEL_1024X600)
+#if defined(BOARD_PANEL_ESP_LCD)
 #include <esp_heap_caps.h>
 // The PSRAM the panel's frame buffer needs. main.cpp holds this much before
 // the canvas arena takes its share (PsramArena::initLeavingRoom), and
