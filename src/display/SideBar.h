@@ -14,13 +14,13 @@
 // Rotation is a RUNTIME config value, so the same binary must render both:
 // build() branches on uiPortrait(), never on a macro.
 //
-// 7B-only: on the 4" and the simulator this header still compiles, but the
-// class collapses to no-op inlines, so DisplayManager can call it without
-// per-call guards.
+// Rail+sidebar boards only (BOARD_PANEL_RAIL_SIDEBAR: 7B, 5B, 43): on the 4"
+// and the simulator this header still compiles, but the class collapses to
+// no-op inlines, so DisplayManager can call it without per-call guards.
 // ============================================================================
 #include <lvgl.h>
 
-#if defined(BOARD_PANEL_1024X600)
+#if defined(BOARD_PANEL_RAIL_SIDEBAR)
 
 class SideBar {
 public:
@@ -64,7 +64,7 @@ private:
     int  _count = 0;
 };
 
-#else   // 4" board / simulator: inert stub
+#else   // no rail/sidebar chrome (4" board / plain simulator): inert stub
 
 class SideBar {
 public:

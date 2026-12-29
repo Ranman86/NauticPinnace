@@ -74,14 +74,18 @@ static uint8_t s_exio = 0xFF;
 // The scan stays in. It settled a three-year-old assumption in two minutes,
 // and it costs a few milliseconds once, at start-up.
 #ifdef EXIO_REAL_CH422G
+#ifndef EXIO_USB_CAN
 // 5B: one byte to the system address - display scan off, IO0..IO7 inputs,
 // OC0..OC3 open drain (CH422G_SYS_INPUTS). That is all the board is ever
-// told; nothing else is written to the expander.
+// told; nothing else is written to the expander. NOT compiled for the 43
+// (EXIO_USB_CAN defined): BoardConfig_43.h does not define CH422G_SYS_INPUTS,
+// since that board drives its pins instead - see ch422g_set_io_outputs below.
 static bool ch422g_inputs() {
     Wire.beginTransmission(CH422_I2C_ADDR);
     Wire.write(CH422G_SYS_INPUTS);
     return Wire.endTransmission() == 0;
 }
+#endif
 
 // The levels of IO0..IO7: one byte read from the input address, no write.
 static bool exio_read(uint8_t &in) {
@@ -89,6 +93,39 @@ static bool exio_read(uint8_t &in) {
     in = Wire.read();
     return true;
 }
+
+#ifdef EXIO_USB_CAN
+// 43: unlike the 5B, this board's expander pins must be ACTIVELY DRIVEN -
+// backlight, both resets, and critically EXIO5 (the CAN/USB mux - without it
+// no NMEA 2000 message ever reaches the transceiver). The 5B gets away with
+// leaving every pin an input because it has no mux to switch and ships with
+// usable power-on-default levels; this board does not.
+//
+// Protocol confirmed from the CH422G datasheet directly (files.waveshare.com/
+// wiki/common/CH422DS1_EN.pdf), not from guesswork: writing the system byte
+// (CH422G_ADDR_SYS) only sets direction/mode (IO_OE/A_SCAN/OD_EN/SLEEP); the
+// actual IO7-0 OUTPUT LEVELS go through their own pseudo-address,
+// CH422G_ADDR_OUT - new to this codebase, the 5B never needed it because it
+// never drives a pin. (s_exio, declared above, is shared by every variant.)
+static bool ch422g_set_io_outputs() {
+    Wire.beginTransmission(CH422G_ADDR_SYS);
+    Wire.write(CH422G_SYS_IO_OUTPUTS);
+    return Wire.endTransmission() == 0;
+}
+
+static bool exio_flush() {
+    Wire.beginTransmission(CH422G_ADDR_OUT);
+    Wire.write(s_exio);
+    return Wire.endTransmission() == 0;
+}
+
+static bool exio_set(uint8_t pin, bool high) {
+    if (high) s_exio |=  (uint8_t)(1u << pin);
+    else      s_exio &= (uint8_t)~(1u << pin);
+    return exio_flush();
+}
+#endif  // EXIO_USB_CAN
+
 #else
 static bool ch422_write(uint8_t reg, uint8_t val) {
     Wire.beginTransmission(CH422_I2C_ADDR);
@@ -145,7 +182,13 @@ static bool exioSelectCan(const char *why) {
     s_exio |= (uint8_t)(1u << EXIO_USB_CAN);
     uint8_t in = 0;
     for (int round = 1; round <= 5; round++) {
+#ifdef EXIO_REAL_CH422G
+        // 43: re-enable IO7-0 as outputs (the real chip's own "MODE"
+        // equivalent), not the 7B fake-chip's two-byte MODE register.
+        ch422g_set_io_outputs();
+#else
         ch422_write(CH422_REG_MODE, 0xFF);
+#endif
         delay(10);
         exio_flush();
         delay(5);
@@ -204,7 +247,14 @@ static void exioWaitReady() {
         if (Wire.endTransmission() == 0) {
             if (!acked) { acked = true; firstAck = millis() - t0; }
             rounds++;
-#ifdef EXIO_REAL_CH422G
+#if defined(EXIO_REAL_CH422G) && defined(EXIO_USB_CAN)
+            // 43: confirm with the outputs-enabled command, not ch422g_inputs()
+            // (the 5B's all-inputs one) - this board drives its pins.
+            if (ch422g_set_io_outputs() && exio_read(inHi)) {
+                s_wait.confirmed = true;
+                break;
+            }
+#elif defined(EXIO_REAL_CH422G)
             if (ch422g_inputs() && exio_read(inHi)) {
                 s_wait.confirmed = true;
                 break;
@@ -230,7 +280,7 @@ static void exioWaitReady() {
 #endif
         }
         if (millis() - t0 >= CAP_MS) {
-#ifndef EXIO_REAL_CH422G
+#if !defined(EXIO_REAL_CH422G) || defined(EXIO_USB_CAN)
             // Leave the shadow's level on the pin, whatever happened above.
             exio_flush();
 #endif
@@ -244,7 +294,11 @@ static void exioWaitReady() {
     s_wait.rounds     = (uint16_t)rounds;
     s_wait.acked      = acked;
     if (s_wait.confirmed)
-#ifdef EXIO_REAL_CH422G
+#if defined(EXIO_REAL_CH422G) && defined(EXIO_USB_CAN)
+        Serial.printf("[boot] expander ready after %u ms (t=%u ms; CH422G: IO0..7 "
+                      "outputs enabled, in=0x%02X)\n",
+                      (unsigned)s_wait.tookMs, (unsigned)s_wait.atMs, (unsigned)inHi);
+#elif defined(EXIO_REAL_CH422G)
         Serial.printf("[boot] expander ready after %u ms (t=%u ms; CH422G: scan off, "
                       "IO0..7 inputs, in=0x%02X)\n",
                       (unsigned)s_wait.tookMs, (unsigned)s_wait.atMs, (unsigned)inHi);
@@ -276,8 +330,8 @@ void boardBuzzer(bool on) { (void)on; }
 // at the level it idles at - on. (Each call used to switch on the display
 // scan, see s_exio, and took the touch controller with it.)
 void setBrightness(uint8_t brightness) {
-#ifdef EXIO_REAL_CH422G
-    (void)brightness;
+#if defined(EXIO_REAL_CH422G) && !defined(EXIO_USB_CAN)
+    (void)brightness;   // 5B only: pins stay inputs, backlight idles on
 #else
     exio_set(EXIO_BACKLIGHT, brightness ? LCD_BL_ON_LEVEL : !LCD_BL_ON_LEVEL);
 #endif
@@ -319,9 +373,12 @@ static bool gt911_probe(uint8_t addr) {
 //
 // 5B: no reset - its line is an expander pin, and those stay inputs (see
 // setBrightness). The controller comes out of its own power-on reset and
-// answers on 0x5D there; it is only probed.
+// answers on 0x5D there; it is only probed. The 43 is NOT like the 5B here
+// even though it is also a real CH422G: it drives its expander pins
+// actively (see EXIO_USB_CAN above), so it resets touch the same way the
+// 7B does.
 static void gt911_reset_and_detect() {
-#ifndef EXIO_REAL_CH422G
+#if !defined(EXIO_REAL_CH422G) || defined(EXIO_USB_CAN)
     pinMode(TOUCH_INT, OUTPUT);
     digitalWrite(TOUCH_INT, LOW);
     exio_set(EXIO_TOUCH_RST, false);
@@ -421,8 +478,10 @@ void displayDiag() {
 void displayLateCheck() {
     uint8_t mask = (uint8_t)((1u << EXIO_TOUCH_RST) | (1u << EXIO_BACKLIGHT) |
                              (1u << EXIO_LCD_RST));
-#ifdef EXIO_USB_CAN
-    mask |= (uint8_t)(1u << 6);               // 7B: EXIO6 = LCD supply (see s_exio)
+#if defined(BOARD_WAVESHARE_7B)
+    mask |= (uint8_t)(1u << 6);               // 7B only: EXIO6 = LCD supply (see s_exio).
+                                               // Not the 43: its panel supply is a fixed
+                                               // regulator (SGM2212), not expander-driven.
 #endif
     uint8_t in = 0;
     bool ok = exio_read(in);
@@ -435,7 +494,16 @@ void displayLateCheck() {
     }
     s_wait.late = 0;
     const bool touchHit = !ok || !((in >> EXIO_TOUCH_RST) & 1u);
-#ifdef EXIO_REAL_CH422G
+#if defined(EXIO_REAL_CH422G) && defined(EXIO_USB_CAN)
+    // 43: re-apply the output byte, NOT ch422g_inputs() - that call is the
+    // 5B's "go back to all-inputs" recovery, which would undo our active
+    // driving (backlight, both resets, the CAN mux) instead of restoring it.
+    ch422g_set_io_outputs();
+    delay(10);
+    exio_flush();
+    delay(5);
+    exio_flush();
+#elif defined(EXIO_REAL_CH422G)
     ch422g_inputs();
 #else
     ch422_write(CH422_REG_MODE, 0xFF);
@@ -753,6 +821,10 @@ static void lvgl_touch_cb(lv_indev_drv_t *indev, lv_indev_data_t *data) {
             // landscape the three blocks sit side by side (guard on x), in
             // portrait they are stacked (guard on y). Coordinates here are
             // already rotated, so they are logical screen coordinates.
+            // Every board this file builds for (7B/5B/43) sets
+            // BOARD_PANEL_RAIL_SIDEBAR and gives BoardConfig_*.h its own
+            // UI7_RAIL_W/CENTER_X/CENTER_W/SIDEBAR_X, so this needs no
+            // per-board branch.
             const bool notOnButton =
                 uiPortrait()
                     ? (s_swipe_start_y > UI7_RAIL_W + 10 &&
@@ -807,7 +879,23 @@ void displayInit() {
     // missing here is no proof that the chip is absent.
     i2c_scan("");
 
-#ifdef EXIO_REAL_CH422G
+#if defined(EXIO_REAL_CH422G) && defined(EXIO_USB_CAN)
+    // 43: unlike the 5B, this board's expander pins must be actively driven -
+    // enable IO7-0 as outputs, then push the shadow byte (all released/high
+    // by default - backlight on, both resets released), then explicitly
+    // select CAN on EXIO5 the same way the 7B does (a plain write is not
+    // always enough on these chips - see exioSelectCan's history).
+    {
+        const bool okCfg = ch422g_set_io_outputs();
+        const bool okOut = exio_flush();
+        if (!okCfg || !okOut)
+            Serial.printf("[disp] !!! CH422G not acknowledged (cfg=%d out=%d) - check I2C\n",
+                          (int)okCfg, (int)okOut);
+        Serial.printf("[disp] CH422G ready, EXIO=0x%02X (EXIO%d=CAN)\n",
+                      s_exio, EXIO_USB_CAN);
+        exioSelectCan("start");
+    }
+#elif defined(EXIO_REAL_CH422G)
     // 5B: the system byte once more and nothing else (see s_exio). Panel and
     // touch run on their own power-on reset, their reset lines stay high.
     {
@@ -852,7 +940,10 @@ void displayInit() {
 
     gt911_reset_and_detect();
 
-#ifndef EXIO_REAL_CH422G
+    // 5B only skips this: its reset line is an expander input that the panel
+    // releases on its own power-on reset. The 7B and the 43 both actively
+    // drive it, so both need the pulse.
+#if !defined(EXIO_REAL_CH422G) || defined(EXIO_USB_CAN)
     exio_set(EXIO_LCD_RST, false);
     delay(20);
     exio_set(EXIO_LCD_RST, true);

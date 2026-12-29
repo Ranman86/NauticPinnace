@@ -27,24 +27,24 @@ namespace {
 
 // ---- geometry -------------------------------------------------------------------------
 // The banners sit on the instrument, like the demo and alarm banners: the
-// 600-px middle column on the 1024x600 boards (on top in portrait, below the
+// instrument column on the rail+sidebar boards (on top in portrait, below the
 // rail), the whole width on the 4-inch.
 lv_coord_t colX() {
-#if defined(BOARD_PANEL_1024X600)
+#if defined(BOARD_PANEL_RAIL_SIDEBAR)
     return uiPortrait() ? 0 : UI7_CONTENT_X;
 #else
     return 0;
 #endif
 }
 lv_coord_t colY() {
-#if defined(BOARD_PANEL_1024X600)
+#if defined(BOARD_PANEL_RAIL_SIDEBAR)
     return uiPortrait() ? UI7_RAIL_W : UI7_CONTENT_Y;
 #else
     return 0;
 #endif
 }
 lv_coord_t colW() {
-#if defined(BOARD_PANEL_1024X600)
+#if defined(BOARD_PANEL_RAIL_SIDEBAR)
     return UI7_CENTER_W;
 #else
     return uiScreenW();
@@ -64,6 +64,7 @@ const char *boardName(uint8_t id) {
         case BOARD_4INCH: return "Waveshare 4\" 480×480";
         case BOARD_7B:    return "Waveshare 7B 1024×600";
         case BOARD_5B:    return "Waveshare 5B 1024×600";
+        case BOARD_43:    return "Waveshare 4.3\" 800×480";
         default:          return "?";
     }
 }

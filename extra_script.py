@@ -34,6 +34,48 @@ Import("env")  # SCons environment injected by PlatformIO
 # nothing there.
 os.environ.setdefault("PYTHONIOENCODING", "utf-8")
 
+# ---- tool-scons self-collision workaround ------------------------------------
+# This platform's platform.json declares its own "optional" tool-scons
+# (owner=pioarduino, scons-4.8.1, flat layout) on top of the one PlatformIO
+# Core always wants for running the build itself (owner=platformio,
+# scons-local-4.11.1, nested layout - platformio/platform/_run.py). Both
+# share the single unversioned "tool-scons" package dir, and resolving them
+# back-to-back (observed: 2-3 install/uninstall cycles within about 2 seconds
+# of every `pio run`, always settling on "deleted" before this script even
+# runs) leaves a tree that's missing files the *link* step only imports
+# lazily near the very end of the build (SCons.Tool.FortranCommon, used by
+# the generic "Program" builder's language auto-detection) - so the failure
+# ("ModuleNotFoundError: No module named 'SCons.Tool.FortranCommon'") shows
+# up tens of seconds into compilation, long after the real cause. Repro'd on
+# this exact platform release (55.3.311) with no project-file changes at all,
+# on both the 7B and 5B envs - not something introduced by the 4.3" port.
+#
+# By the time this pre: script runs, that resolution has already finished
+# (the thrashing happens in package install/validate code that runs before
+# SCons even starts), so a single check-and-restore here, once, is enough -
+# no polling loop needed. The known-good tree lives in tools/tool-scons (this
+# repo, so it survives the next `pio run`'s install/uninstall dance intact).
+def _fix_tool_scons(env):
+    import shutil
+    core_dir = env.subst("$PROJECT_CORE_DIR")
+    scons_dir = os.path.join(core_dir, "packages", "tool-scons")
+    marker = os.path.join(scons_dir, "scons-local-4.11.1", "SCons", "Tool", "FortranCommon.py")
+    if os.path.isfile(marker):
+        return
+    backup = os.path.join(env.subst("$PROJECT_DIR"), "tools", "tool-scons")
+    if not os.path.isdir(backup):
+        print("  [build] WARNING: tool-scons is broken and tools/tool-scons "
+              "backup is missing - the link step will likely fail with "
+              "ModuleNotFoundError: SCons.Tool.FortranCommon")
+        return
+    if os.path.isdir(scons_dir):
+        shutil.rmtree(scons_dir)
+    shutil.copytree(backup, scons_dir)
+    print("  [build] tool-scons restored from tools/tool-scons "
+          "(platform/core package collision, see extra_script.py)")
+
+_fix_tool_scons(env)
+
 # ---- ccache -----------------------------------------------------------------
 def _find_ccache():
     """which() first; then the winget install location, because a winget

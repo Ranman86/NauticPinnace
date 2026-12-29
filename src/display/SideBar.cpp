@@ -1,12 +1,13 @@
 // ============================================================================
-// SideBar.cpp - see SideBar.h. Entire implementation is 7B-only.
+// SideBar.cpp - see SideBar.h. Entire implementation is rail+sidebar-only
+// (BOARD_PANEL_RAIL_SIDEBAR: 7B, 5B, 43).
 // ============================================================================
 #include "SideBar.h"
 #include "Icons.h"   // OpenBridge icon trial
 
 SideBar sideBar;   // single global, like dispMgr
 
-#if defined(BOARD_PANEL_1024X600)
+#if defined(BOARD_PANEL_RAIL_SIDEBAR)
 
 #include "DisplayManager.h"
 #include "Theme.h"
@@ -396,4 +397,4 @@ void SideBar::restyle() {
     build(_root);
 }
 
-#endif  // BOARD_PANEL_1024X600
+#endif  // BOARD_PANEL_RAIL_SIDEBAR
